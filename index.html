@@ -279,6 +279,11 @@
     font-family:inherit;font-size:13.5px;padding:6px 7px;border-radius:3px;color:var(--ink);font-weight:600;
   }
   tbody input.f-valor:focus{border-color:var(--teal);background:#fff;outline:none;}
+  tbody input.f-bordero{
+    width:100%;min-width:70px;border:1px solid var(--line,#ddd);background:#fff;
+    font-family:inherit;font-size:13.5px;padding:6px 7px;border-radius:4px;color:var(--ink);font-weight:600;
+  }
+  tbody input.f-bordero:focus{border-color:var(--teal);outline:none;}
   tbody select{
     width:100%;border:1px solid transparent;background:transparent;
     font-family:inherit;font-size:13px;padding:6px 4px;border-radius:3px;color:var(--ink);
@@ -949,32 +954,16 @@ function refreshAllCategorySelects(){
 const BORDERO_MAX = 500;
 
 function buildBorderoSelect(selectedValue){
-  const sel = document.createElement('select');
-  sel.className = 'f-bordero';
-  const optEmpty = document.createElement('option');
-  optEmpty.value = '';
-  optEmpty.textContent = 'Selecione...';
-  sel.appendChild(optEmpty);
-  for(let n = 1; n <= BORDERO_MAX; n++){
-    const opt = document.createElement('option');
-    opt.value = String(n);
-    opt.textContent = String(n);
-    if(String(n) === selectedValue) opt.selected = true;
-    sel.appendChild(opt);
-  }
-  if(selectedValue && (isNaN(Number(selectedValue)) || Number(selectedValue) < 1 || Number(selectedValue) > BORDERO_MAX)){
-    const opt = document.createElement('option');
-    opt.value = selectedValue;
-    opt.textContent = selectedValue;
-    opt.selected = true;
-    sel.appendChild(opt);
-  }
-  sel.classList.toggle('empty', !sel.value);
-  sel.addEventListener('change', ()=>{
-    sel.classList.toggle('empty', !sel.value);
-    recalc(); saveState();
-  });
-  return sel;
+  const inp = document.createElement('input');
+  inp.type = 'number';
+  inp.className = 'f-bordero';
+  inp.min = '1';
+  inp.max = String(BORDERO_MAX);
+  inp.step = '1';
+  inp.placeholder = 'Nº';
+  inp.value = selectedValue || '';
+  inp.addEventListener('input', ()=>{ recalc(); saveState(); });
+  return inp;
 }
 
 function todayFormatted(){
@@ -996,7 +985,7 @@ function makeRow(data){
   tdB.appendChild(buildBorderoSelect(data.bordero));
 
   const tdF = document.createElement('td');
-  tdF.innerHTML = `<input type="text" class="f-fornecedor" placeholder="Nome do fornecedor" value="${escapeHtml(data.fornecedor)}">`;
+  tdF.innerHTML = `<input type="text" class="f-fornecedor" list="dlFornecedores" placeholder="Nome do fornecedor" value="${escapeHtml(data.fornecedor)}">`;
 
   const tdD = document.createElement('td');
   tdD.innerHTML = `<input type="text" class="f-descricao" placeholder="Descrição do serviço" value="${escapeHtml(data.descricao)}">`;
@@ -1034,13 +1023,61 @@ function makeRow(data){
   tr.querySelectorAll('input').forEach(inp=>{
     inp.addEventListener('input', ()=>{ recalc(); saveState(); });
   });
+  tr.querySelector('.f-fornecedor').addEventListener('change', ()=>{
+    suggestCategoria(tr);
+    refreshFornecedores();
+  });
 
   return tr;
 }
 
+function normForn(v){ return String(v||'').trim().toLowerCase().replace(/\s+/g,' '); }
+
+function suggestCategoria(tr){
+  const sel = tr.querySelector('.f-categoria');
+  if(!sel || sel.value) return;
+  const key = normForn(tr.querySelector('.f-fornecedor').value);
+  if(!key) return;
+  const rows = Array.from(document.querySelectorAll('#tbody tr')).reverse();
+  for(const r of rows){
+    if(r === tr) continue;
+    const c = r.querySelector('.f-categoria');
+    if(c && c.value && normForn(r.querySelector('.f-fornecedor').value) === key){
+      sel.value = c.value;
+      sel.classList.remove('empty');
+      sel.dispatchEvent(new Event('change'));
+      return;
+    }
+  }
+}
+
+function refreshFornecedores(){
+  let dl = document.getElementById('dlFornecedores');
+  if(!dl){
+    dl = document.createElement('datalist');
+    dl.id = 'dlFornecedores';
+    document.body.appendChild(dl);
+  }
+  const seen = {};
+  const names = [];
+  document.querySelectorAll('#tbody .f-fornecedor').forEach(i=>{
+    const v = i.value.trim(), k = normForn(v);
+    if(v && !seen[k]){ seen[k] = 1; names.push(v); }
+  });
+  dl.innerHTML = '';
+  names.sort((a,b)=>a.localeCompare(b,'pt-BR')).forEach(n=>{
+    const o = document.createElement('option'); o.value = n; dl.appendChild(o);
+  });
+}
+
 function addRow(data, doSave){
   const tbody = document.getElementById('tbody');
+  if(!data){
+    const last = tbody.querySelector('tr:last-child .f-bordero');
+    data = {bordero: last ? last.value : '', fornecedor:'', descricao:'', categoria:'', valor:'', data:'', usuario:''};
+  }
   tbody.appendChild(makeRow(data));
+  refreshFornecedores();
   recalc();
   if(doSave !== false) saveState();
 }
